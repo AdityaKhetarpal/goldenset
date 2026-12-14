@@ -79,7 +79,7 @@ def cmd_run(args) -> int:
         k, n = map(int, args.shard.split("/"))
         items = [it for i, it in enumerate(items) if i % n == k]
     if args.model.startswith("hf:"):
-        rows, meta = baseline.run_hf(items, args.model[3:])
+        rows, meta = baseline.run_hf(items, args.model[3:], dtype=args.dtype)
     elif args.model in ("heuristic", "majority"):
         rows, meta = baseline.run_rule_baseline(items, args.model), {"model": args.model}
     else:
@@ -132,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("model", help="hf:<model id>, heuristic or majority")
     s.add_argument("--split", default="golden_v1", choices=["golden_v1", "perturbed_v1"])
     s.add_argument("--shard", help="k/n: run every n-th item starting at k")
+    s.add_argument("--dtype", default="float32", choices=["float32", "bfloat16"], help="weights dtype for hf: models (bfloat16 halves memory)")
     s = sub.add_parser("score")
     s.add_argument("model")
     sub.add_parser("report")

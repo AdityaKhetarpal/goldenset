@@ -101,7 +101,7 @@ def run_rule_baseline(items: list[dict], kind: str) -> list[dict]:
 
 # --------------------------------------------------------------------------- local HF model
 
-def run_hf(items: list[dict], model_id: str, recheck: int = 3, log=print) -> tuple[list[dict], dict]:
+def run_hf(items: list[dict], model_id: str, recheck: int = 3, log=print, dtype: str = "float32") -> tuple[list[dict], dict]:
     import torch  # heavy imports only when a model actually runs
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -112,7 +112,7 @@ def run_hf(items: list[dict], model_id: str, recheck: int = 3, log=print) -> tup
     except Exception:  # pragma: no cover - best effort on CPU
         pass
     tok = AutoTokenizer.from_pretrained(model_id)
-    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.float32, low_cpu_mem_usage=True)
+    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=getattr(torch, dtype), low_cpu_mem_usage=True)
     model.eval()
 
     def gen(it: dict) -> tuple[str, int]:
@@ -132,7 +132,7 @@ def run_hf(items: list[dict], model_id: str, recheck: int = 3, log=print) -> tup
         rows.append({"id": it["id"], "prompt_sha": prompt_sha(it), "response": text, "new_tokens": n, "seconds": round(time.time() - t0, 2)})
         log(f"[{k + 1}/{len(items)}] {it['id']} {n} tok {rows[-1]['seconds']}s")
     same = [gen(it)[0] == rows[i]["response"] for i, it in enumerate(items[:recheck])]
-    meta = {"model": model_id, "torch": torch.__version__, "max_new_tokens": MAX_NEW_TOKENS, "decoding": "greedy",
+    meta = {"model": model_id, "torch": torch.__version__, "max_new_tokens": MAX_NEW_TOKENS, "decoding": "greedy", "dtype": dtype,
             "determinism_recheck": {"items": len(same), "identical": sum(same)}}
     return rows, meta
 
