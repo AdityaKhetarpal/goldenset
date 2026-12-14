@@ -1,0 +1,10 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "torch": "2.15.0+cpu",
+  "max_new_tokens": 320,
+  "decoding": "greedy",
+  "determinism_recheck": {
+    "items": 3,
+    "identical": 3
+  }
+}
