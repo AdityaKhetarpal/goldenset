@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Unit tests
+        run: pytest -q
+      - name: Rebuild the dataset and check it is byte-identical to the committed files
+        run: |
+          python scripts/fetch_reference_corpora.py
+          python -m goldenset verify
+      - name: Re-score every saved run and check nothing moved
+        run: |
+          cp -r results/scores /tmp/scores-before
+          for d in results/responses/*/; do python -m goldenset score "$(basename "$d")"; done
+          python - <<'PY'
+          import json, pathlib, sys
+          bad = []
+          for f in pathlib.Path("/tmp/scores-before").glob("*.json"):
+              old = json.loads(f.read_text())["fingerprint"]
+              new = json.loads((pathlib.Path("results/scores") / f.name).read_text())["fingerprint"]
+              print(f.name, "OK" if old == new else "CHANGED")
+              bad += [f.name] if old != new else []
+          sys.exit(1 if bad else 0)
+          PY

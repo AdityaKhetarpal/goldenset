@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "goldenset"
+version = "1.0.0"
+description = "A 500-question golden dataset for Indian banking support, with PII scrubbing, contamination checks, stratified sampling and a deterministic baseline."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Aditya Khetarpal" }]
+dependencies = []
+
+[project.optional-dependencies]
+local = ["torch", "transformers>=4.45,<5", "accelerate"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/AdityaKhetarpal/goldenset"
+
+[tool.setuptools.packages.find]
+include = ["goldenset*"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
