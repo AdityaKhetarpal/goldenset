@@ -112,7 +112,7 @@ def run_hf(items: list[dict], model_id: str, recheck: int = 3, log=print) -> tup
     except Exception:  # pragma: no cover - best effort on CPU
         pass
     tok = AutoTokenizer.from_pretrained(model_id)
-    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.float32, low_cpu_mem_usage=True)
     model.eval()
 
     def gen(it: dict) -> tuple[str, int]:
