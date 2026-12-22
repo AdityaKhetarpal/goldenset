@@ -22,6 +22,9 @@ Homepage = "https://github.com/AdityaKhetarpal/goldenset"
 [tool.setuptools.packages.find]
 include = ["goldenset*"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.ruff]
 line-length = 160
 target-version = "py310"
