@@ -1,4 +1,8 @@
-"""Collect the manifest, score files and saved replies into web/data/ for the static site.
+"""Build the static site in web/ from site/ (page, script, styles), the manifest, score files and saved replies.
+
+The page is written as one self-contained file: styles, script and the scoreboard numbers are inlined into
+web/index.html, so everything above the question browser shows after a single request. The questions
+(web/data/questions.json) and the models' replies (web/data/replies/<task>-<difficulty>.json) load on demand.
 
     python scripts/build_site_data.py
 """
@@ -17,6 +21,7 @@ from goldenset.pii import scrub  # noqa: E402
 from goldenset.tasks import DIFFICULTY_RUBRIC, TRIAGE_DESCRIPTIONS, gen_extract, gen_triage  # noqa: E402
 
 DATA, RESULTS, OUT = ROOT / "data", ROOT / "results", ROOT / "web" / "data"
+SITE = ROOT / "site"
 
 PRETTY = {
     "heuristic": "Rule-based heuristic",
@@ -43,8 +48,43 @@ def pii_demos() -> list[dict]:
     return demos
 
 
+def compact(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def hero_stats(site: dict) -> str:
+    """The four headline numbers, written into the page so the first screen never jumps while the script runs."""
+    recall = site["stats"]["pii"]["recall"].values()
+    caught, planted = sum(r["caught"] for r in recall), sum(r["total"] for r in recall)
+    contamination = site["stats"]["contamination"]
+    hits = "–" if contamination.get("skipped") else sum(contamination["items_with_13gram_hit"].values())
+    rows = [
+        (site["manifest"]["items"], "questions, each with an answer checked by maths"),
+        (12, "equal groups: 4 kinds × 3 levels"),
+        (f"{100 * caught / planted:.1f}%", "of personal details caught and removed"),
+        (hits, "overlaps with public datasets models train on"),
+    ]
+    return "".join(f'<div class="stat"><b>{b}</b><span>{s}</span></div>' for b, s in rows)
+
+
+def render_page(site: dict) -> str:
+    """Inline the styles, the data and the script into the page template."""
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    parts = {
+        "/*{{style}}*/": (SITE / "style.css").read_text(encoding="utf-8"),
+        "{{stats}}": hero_stats(site),
+        "{{site}}": compact(site).replace("<", "\\u003c"),  # "</script>" in the data must not end the tag
+        "/*{{app}}*/": (SITE / "app.js").read_text(encoding="utf-8"),
+    }
+    for slot, text in parts.items():
+        if page.count(slot) != 1:
+            raise ValueError(f"site/index.html must contain {slot} exactly once")
+        page = page.replace(slot, text)
+    return page
+
+
 def main() -> int:
-    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "replies").mkdir(parents=True, exist_ok=True)
     manifest = json.loads((DATA / "golden_v1.manifest.json").read_text())
     items = load_jsonl(DATA / "golden_v1.jsonl")
 
@@ -84,7 +124,8 @@ def main() -> int:
         "models": models,
         "pii_demos": pii_demos(),
     }
-    (OUT / "site.json").write_text(json.dumps(site, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    page = render_page(site)
+    (OUT.parent / "index.html").write_text(page, encoding="utf-8")
 
     # interleave the 12 groups so the first page shows every kind of question
     groups: dict[str, list[dict]] = {}
@@ -93,14 +134,20 @@ def main() -> int:
     order = sorted(groups, key=lambda k: (["easy", "medium", "hard"].index(k.split("/")[1]), k))
     items = [g[i] for i in range(max(map(len, groups.values()))) for g in (groups[k] for k in order) if i < len(g)]
     explorer = []
+    by_group: dict[str, dict[str, dict[str, str]]] = {}
     for it in items:
         q = it["question"]
         if it["task"] == "triage":
             q = "Which queue should this message go to? (8 categories, listed under the scoreboard)"
         explorer.append({"id": it["id"], "t": it["task"], "d": it["difficulty"], "c": it["context"], "q": q, "a": it["answer"],
-                         "m": {k: replies[k][it["id"]] for k in replies if it["id"] in replies[k]}})
-    (OUT / "questions.json").write_text(json.dumps(explorer, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"site.json: {len(models)} models; questions.json: {len(explorer)} items")
+                         "ok": {k: replies[k][it["id"]]["ok"] for k in replies if it["id"] in replies[k]}})
+        by_group.setdefault(f"{it['task']}-{it['difficulty']}", {})[it["id"]] = {
+            k: replies[k][it["id"]]["r"] for k in replies if it["id"] in replies[k]}
+    (OUT / "questions.json").write_text(compact(explorer), encoding="utf-8")
+    for group, rows in by_group.items():
+        (OUT / "replies" / f"{group}.json").write_text(compact(rows), encoding="utf-8")
+    print(f"index.html: {len(models)} models, {len(page.encode()) // 1024} KB; questions.json: {len(explorer)} items; "
+          f"replies: {len(by_group)} files")
     return 0
 
 
